@@ -1,8 +1,8 @@
 {
   "required": true,
-  "package": "com.example.examplemod.mixins",
+  "package": "tallestred.ghostretries.mixins",
   "compatibilityLevel": "JAVA_21",
-  "refmap": "examplemod.refmap.json",
+  "refmap": "ghost_retries.refmap.json",
   "mixins": [
   ],
   "client":[
