@@ -1,0 +1,87 @@
+package tallestred.ghostretries;
+
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.client.registries.DependentDeferredRegister;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import tallestred.ghostretries.client.render.GhostRenderer;
+import tallestred.ghostretries.common.entities.Ghost;
+import tallestred.ghostretries.config.Config;
+
+// The value here should match an entry in the META-INF/neoforge.mods.toml file
+@Mod(GhostRetries.MODID)
+@EventBusSubscriber(modid = GhostRetries.MODID)
+public class GhostRetries {
+    public static final String MODID = "ghost_retries";
+    private static final ResourceKey<EntityType<?>> GHOST_KEY = ResourceKey.create(
+            Registries.ENTITY_TYPE,
+            Identifier.fromNamespaceAndPath(GhostRetries.MODID, "ghost")
+    );
+    public static final DependentDeferredRegister.EntityRenderers ENTITY_RENDERERS = DependentDeferredRegister.createEntityRenderers(GhostRetries.MODID);
+    public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, GhostRetries.MODID);
+    public static final DeferredHolder<EntityType<?>, EntityType<Ghost>> GHOST = ENTITIES.register("ghost", () ->
+            EntityType.Builder.of(Ghost::new, MobCategory.MISC)
+                    .sized(0.6F, 1.90F)
+                    .build(GHOST_KEY)
+    );
+    public static final DeferredHolder<EntityRendererProvider<?>, EntityRendererProvider<Ghost>> GHOST_RENDERER = ENTITY_RENDERERS.registerRenderer(GHOST, GhostRenderer::new);
+
+    public GhostRetries(IEventBus modEventBus, ModContainer modContainer) {
+        modContainer.registerConfig(ModConfig.Type.LOCAL, Config.SPEC);
+        ENTITIES.register(modEventBus);
+        ENTITY_RENDERERS.register(modEventBus);
+    }
+
+    @SubscribeEvent
+    public static void playerDeath(LivingDeathEvent event) {
+        if (event.getEntity() instanceof Player player) {
+            Level level = player.level();
+            Ghost ghost = GHOST.get().create(level, EntitySpawnReason.JOCKEY);
+            ghost.setProfile(player.getProfile());
+            level.addFreshEntity(ghost);
+            ghost.copyPosition(player);
+            for (EquipmentSlot slot : EquipmentSlot.values()) {
+                ghost.setItemSlot(slot, player.getItemBySlot(slot));
+                player.setItemSlot(slot, ItemStack.EMPTY);
+            }
+            for (int i = 0; i < ghost.getInventory().getContainerSize(); i++) {
+                ItemStack itemStack = player.getInventory().getItem(i);
+                if (!itemStack.isEmpty()) {
+                    ghost.getInventory().setItem(i, itemStack);
+                    player.getInventory().setItem(i, ItemStack.EMPTY);
+                }
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void playerDrops(LivingDropsEvent event) {
+        if (event.getEntity() instanceof Player player) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void addAttributes(final EntityAttributeCreationEvent event) {
+        event.put(GhostRetries.GHOST.get(), Ghost.createAttributes().build());
+    }
+}
