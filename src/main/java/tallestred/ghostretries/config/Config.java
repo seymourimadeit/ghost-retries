@@ -1,4 +1,4 @@
-package com.example.examplemod.config;
+package tallestred.ghostretries.config;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
