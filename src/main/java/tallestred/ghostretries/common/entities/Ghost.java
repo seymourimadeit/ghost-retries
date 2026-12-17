@@ -13,12 +13,14 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.control.FlyingMoveControl;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ResolvableProfile;
@@ -34,6 +36,8 @@ public class Ghost extends PathfinderMob {
 
     public Ghost(EntityType<? extends Ghost> type, Level level) {
         super(type, level);
+        this.moveControl = new FlyingMoveControl<>(this, 20, true);
+        this.navigation = new FlyingPathNavigation(this, level);
     }
 
     @Override
@@ -88,7 +92,6 @@ public class Ghost extends PathfinderMob {
 
     @Override
     protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean killedByPlayer) {
-       // super.dropCustomDeathLoot(level, source, killedByPlayer);
         if (killedByPlayer) {
             if (source.getEntity() instanceof Player player) {
                 for (EquipmentSlot slot : EquipmentSlot.values()) {
@@ -122,6 +125,6 @@ public class Ghost extends PathfinderMob {
     }
 
     public static AttributeSupplier.Builder createAttributes() {
-        return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 5).add(Attributes.MOVEMENT_SPEED, 0.25D).add(Attributes.ATTACK_DAMAGE, 1.0D).add(Attributes.FOLLOW_RANGE, 16);
+        return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 5).add(Attributes.MOVEMENT_SPEED, 0.25D).add(Attributes.ATTACK_DAMAGE, 1.0D).add(Attributes.FOLLOW_RANGE, 24).add(Attributes.FLYING_SPEED, 0.35D);
     }
 }

@@ -102,4 +102,9 @@ public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState,
         state.leftArmPose = this.getArmPose(entity, HumanoidArm.LEFT);
         state.rightArmPose = this.getArmPose(entity, HumanoidArm.RIGHT);
     }
+
+    @Override
+    protected boolean shouldShowName(Ghost entity, double distanceToCameraSq) {
+        return false;
+    }
 }
