@@ -4,6 +4,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.ItemStackWithSlot;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -108,7 +109,7 @@ public class Ghost extends PathfinderMob {
                         if (player.getSlot(i).get().isEmpty()) {
                             player.getInventory().setItem(i, itemStack);
                         } else {
-                            player.spawnAtLocation(level, itemStack);
+                            player.getInventory().placeItemBackInInventory(itemStack, Prediction.PREDICTED);
                         }
                         this.getInventory().setItem(i, ItemStack.EMPTY);
                     }
