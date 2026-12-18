@@ -12,32 +12,46 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.*;
 import net.minecraft.client.renderer.entity.layers.CustomHeadLayer;
+import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.resources.model.EquipmentClientInfo;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.geometry.ItemQuads;
+import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.ARGB;
-import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SwingAnimationType;
 import net.minecraft.world.item.equipment.Equippable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 import tallestred.ghostretries.common.entities.Ghost;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Consumer;
+
 public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState, HumanoidModel<GhostRenderState>> {
     private final PlayerSkinRenderCache playerSkinRenderCache;
-    private static int ALPHA = 128;
+    public static int ALPHA = 128;
+    public static int GHOST_OVERLAY_COLOR = ARGB.color(ALPHA, 255, 255, 255);
     private final HumanoidModel<GhostRenderState> slimModel;
     private final HumanoidModel<GhostRenderState> wideModel;
 
@@ -47,9 +61,9 @@ public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState,
         this.slimModel = new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_SLIM), RenderTypes::entityTranslucent);
         this.playerSkinRenderCache = context.getPlayerSkinRenderCache();
         this.addLayer(new CustomHeadLayer<>(this, context.getModelSet(), context.getPlayerSkinRenderCache()));
-        this.addLayer(new WingsLayer<>(this, context.getModelSet(), new GhostEquipmentLayerRenderer(context.getEquipmentAssets(), Minecraft.getInstance().getPalettedTextureManager())));
+        this.addLayer(new GhostWingsLayer<>(this, context.getModelSet(), new GhostEquipmentLayerRenderer(context.getEquipmentAssets(), Minecraft.getInstance().getPalettedTextureManager()), context.getPlayerSkinRenderCache()));
         this.addLayer(new ItemInHandLayer<>(this));
-        this.addLayer(new HumanoidArmorLayer<>(this, ArmorModelSet.bake(ModelLayers.PLAYER_ARMOR, context.getModelSet(), part -> new HumanoidModel<>(part, RenderTypes::entityTranslucent)), new GhostEquipmentLayerRenderer(context.getEquipmentAssets(), Minecraft.getInstance().getPalettedTextureManager())));
+        this.addLayer(new GhostArmorLayer<>(this, ArmorModelSet.bake(ModelLayers.PLAYER_ARMOR, context.getModelSet(), part -> new HumanoidModel<>(part, RenderTypes::entityTranslucent)), new GhostEquipmentLayerRenderer(context.getEquipmentAssets(), Minecraft.getInstance().getPalettedTextureManager())));
     }
 
     protected HumanoidModel.ArmPose getArmPose(Ghost mob, HumanoidArm arm) {
@@ -75,7 +89,7 @@ public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState,
 
     @Override
     protected int getModelTint(GhostRenderState state) {
-        return ARGB.color(ALPHA, 255, 255, 255);
+        return GHOST_OVERLAY_COLOR;
     }
 
     @Override
@@ -92,7 +106,6 @@ public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState,
     public void submit(GhostRenderState state, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, CameraRenderState camera) {
         this.model = this.playerSkinRenderCache.getOrDefault(state.profile).playerSkin().model() == PlayerModelType.SLIM ? this.slimModel : this.wideModel;
         super.submit(state, poseStack, submitNodeCollector, camera);
-
     }
 
     @Override
@@ -103,6 +116,8 @@ public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState,
     @Override
     public void extractRenderState(Ghost entity, GhostRenderState state, float partialTicks) {
         super.extractRenderState(entity, state, partialTicks);
+        state.rightHandItemState = new GhostItemStackRenderState();
+        state.leftHandItemState = new GhostItemStackRenderState();
         HumanoidMobRenderer.extractHumanoidRenderState(entity, state, partialTicks, this.itemModelResolver);
         state.profile = entity.getProfile();
         state.leftArmPose = this.getArmPose(entity, HumanoidArm.LEFT);
@@ -114,77 +129,27 @@ public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState,
         return false;
     }
 
-    public class HumanoidArmorLayer<S extends HumanoidRenderState, M extends HumanoidModel<S>, A extends HumanoidModel<S>> extends RenderLayer<S, M> {
-        private final ArmorModelSet<A> modelSet;
-        private final ArmorModelSet<A> babyModelSet;
-        private final GhostEquipmentLayerRenderer equipmentRenderer;
-
-        public HumanoidArmorLayer(RenderLayerParent<S, M> renderer, ArmorModelSet<A> modelSet, GhostEquipmentLayerRenderer equipmentRenderer) {
-            this(renderer, modelSet, modelSet, equipmentRenderer);
-        }
-
-        public HumanoidArmorLayer(
-                RenderLayerParent<S, M> renderer, ArmorModelSet<A> modelSet, ArmorModelSet<A> babyModelSet, GhostEquipmentLayerRenderer equipmentRenderer
-        ) {
-            super(renderer);
-            this.modelSet = modelSet;
-            this.babyModelSet = babyModelSet;
-            this.equipmentRenderer = equipmentRenderer;
-        }
-
-        public static boolean shouldRender(ItemStack itemStack, EquipmentSlot slot) {
-            Equippable equippable = itemStack.get(DataComponents.EQUIPPABLE);
-            return equippable != null && shouldRender(equippable, slot);
-        }
-
-        private static boolean shouldRender(Equippable equippable, EquipmentSlot slot) {
-            return equippable.assetId().isPresent() && equippable.slot() == slot;
-        }
-
-        public void submit(PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int lightCoords, S state, float yRot, float xRot) {
-            this.renderArmorPiece(poseStack, submitNodeCollector, state.chestEquipment, EquipmentSlot.CHEST, lightCoords, state);
-            this.renderArmorPiece(poseStack, submitNodeCollector, state.legsEquipment, EquipmentSlot.LEGS, lightCoords, state);
-            this.renderArmorPiece(poseStack, submitNodeCollector, state.feetEquipment, EquipmentSlot.FEET, lightCoords, state);
-            this.renderArmorPiece(poseStack, submitNodeCollector, state.headEquipment, EquipmentSlot.HEAD, lightCoords, state);
-        }
-
-        private void renderArmorPiece(
-                PoseStack poseStack, SubmitNodeCollector submitNodeCollector, ItemStack itemStack, EquipmentSlot slot, int lightCoords, S state
-        ) {
-            Equippable equippable = itemStack.get(DataComponents.EQUIPPABLE);
-            if (equippable != null && shouldRender(equippable, slot)) {
-                A model = this.getArmorModel(state, slot);
-                EquipmentClientInfo.LayerType layerType = state.isBaby && state.entityType != EntityTypes.ARMOR_STAND
-                        ? EquipmentClientInfo.LayerType.HUMANOID_BABY
-                        : (this.usesInnerModel(slot) ? EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS : EquipmentClientInfo.LayerType.HUMANOID);
-                this.equipmentRenderer
-                        .renderLayers(
-                                layerType, equippable.assetId().orElseThrow(), model, state, itemStack, poseStack, submitNodeCollector, lightCoords, state.outlineColor
-                        );
-            }
-        }
-
-        private A getArmorModel(S state, EquipmentSlot slot) {
-            return (state.isBaby ? this.babyModelSet : this.modelSet).get(slot);
-        }
-
-        private boolean usesInnerModel(EquipmentSlot slot) {
-            return slot == EquipmentSlot.LEGS;
+    public class GhostArmorLayer<S extends HumanoidRenderState, M extends HumanoidModel<S>, A extends HumanoidModel<S>> extends HumanoidArmorLayer<S, M, A> {
+        public GhostArmorLayer(RenderLayerParent renderer, ArmorModelSet modelSet, GhostEquipmentLayerRenderer equipmentRenderer) {
+            super(renderer, modelSet, equipmentRenderer);
         }
     }
 
-    public class WingsLayer<S extends GhostRenderState, M extends EntityModel<S>> extends RenderLayer<S, M> {
+    public class GhostWingsLayer<S extends GhostRenderState, M extends EntityModel<S>> extends RenderLayer<S, M> {
+        private final PlayerSkinRenderCache playerSkinRenderCache;
         private final ElytraModel elytraModel;
         private final ElytraModel elytraBabyModel;
         private final GhostEquipmentLayerRenderer equipmentRenderer;
 
-        public WingsLayer(RenderLayerParent<S, M> renderer, EntityModelSet modelSet, GhostEquipmentLayerRenderer equipmentRenderer) {
+        public GhostWingsLayer(RenderLayerParent<S, M> renderer, EntityModelSet modelSet, GhostEquipmentLayerRenderer equipmentRenderer, PlayerSkinRenderCache playerSkinRenderCache) {
             super(renderer);
             this.elytraModel = new ElytraModel(modelSet.bakeLayer(ModelLayers.ELYTRA));
             this.elytraBabyModel = new ElytraModel(modelSet.bakeLayer(ModelLayers.ELYTRA_BABY));
+            this.playerSkinRenderCache = playerSkinRenderCache;
             this.equipmentRenderer = equipmentRenderer;
         }
 
+        @Override
         public void submit(PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int lightCoords, S state, float yRot, float xRot) {
             ItemStack itemStack = state.chestEquipment;
             Equippable equippable = itemStack.get(DataComponents.EQUIPPABLE);
@@ -211,17 +176,120 @@ public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState,
             }
         }
 
-        private static @Nullable Identifier getPlayerElytraTexture(GhostRenderState state) {
-            PlayerSkin skin = playerState.skin;
-            if (skin.elytra() != null) {
+        private @Nullable Identifier getPlayerElytraTexture(GhostRenderState state) {
+            PlayerSkin skin = this.playerSkinRenderCache.getOrDefault(state.profile).playerSkin();
+            if (skin.elytra() != null)
                 return skin.elytra().texturePath();
-            }
-
-            if (skin.cape() != null && playerState.showCape) {
+            if (skin.cape() != null)
                 return skin.cape().texturePath();
+            return null;
+        }
+    }
+
+    public class GhostItemStackRenderState extends ItemStackRenderState {
+        protected GhostItemStackRenderState.GhostLayerRenderState[] layers = new GhostLayerRenderState[]{new GhostLayerRenderState()};
+
+        @Override
+        public void ensureCapacity(int requestedCount) {
+            int currentCapacity = this.layers.length;
+            int requiredNewCapacity = this.activeLayerCount + requestedCount;
+            if (requiredNewCapacity > currentCapacity) {
+                this.layers = Arrays.copyOf(this.layers, requiredNewCapacity);
+
+                for (int i = currentCapacity; i < requiredNewCapacity; i++) {
+                    this.layers[i] = new GhostLayerRenderState();
+                }
+            }
+        }
+
+        public ItemStackRenderState.LayerRenderState newLayer() {
+            this.ensureCapacity(1);
+            return this.layers[this.activeLayerCount++];
+        }
+
+        @Override
+        public void clear() {
+            this.displayContext = ItemDisplayContext.NONE;
+
+            for (int i = 0; i < this.activeLayerCount; i++) {
+                this.layers[i].clear();
             }
 
-            return null;
+            this.activeLayerCount = 0;
+            this.animated = false;
+            this.oversizedInGui = false;
+            this.cachedModelBoundingBox = null;
+        }
+
+        @Override
+        protected GhostItemStackRenderState.LayerRenderState firstLayer() {
+            return this.layers[0];
+        }
+
+        @Override
+        public Material.@Nullable Baked pickParticleMaterial(RandomSource randomSource) {
+            return this.activeLayerCount == 0 ? null : this.layers[randomSource.nextInt(this.activeLayerCount)].particleMaterial;
+        }
+
+        @Override
+        public void visitExtents(Consumer<Vector3fc> output) {
+            Vector3f scratch = new Vector3f();
+            PoseStack.Pose pose = new PoseStack.Pose();
+
+            for (int i = 0; i < this.activeLayerCount; i++) {
+                GhostLayerRenderState layer = this.layers[i];
+                layer.applyTransform(pose);
+                Matrix4f poseTransform = pose.pose();
+                Vector3fc[] layerExtents = layer.extents.get();
+
+                for (Vector3fc extent : layerExtents) {
+                    output.accept(scratch.set(extent).mulPosition(poseTransform));
+                }
+
+                pose.setIdentity();
+            }
+        }
+
+        @Override
+        public void submit(PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int lightCoords, int overlayCoords, int outlineColor) {
+            for (int i = 0; i < this.activeLayerCount; i++) {
+                this.layers[i].submit(poseStack, submitNodeCollector, lightCoords, overlayCoords, outlineColor);
+            }
+        }
+
+        public class GhostLayerRenderState extends ItemStackRenderState.LayerRenderState {
+
+            @Override
+            public void setQuads(ItemQuads quads) {
+                super.setQuads(makeTransparent(quads));
+            }
+
+            public static ItemQuads makeTransparent(ItemQuads input) {
+                List<BakedQuad> result = new ArrayList<>();
+                for (BakedQuad quad : input.all()) {
+                    BakedQuad.MaterialInfo old = quad.materialInfo();
+                    BakedQuad.MaterialInfo material = new BakedQuad.MaterialInfo(old.sprite(), old.layer(), RenderTypes.itemTranslucent(old.sprite().atlasLocation()), old.itemGlintRenderType(), old.itemGlintSpecialRenderType(), old.tintIndex(), old.shadeDirectionOverride(), old.lightEmission(), old.ambientOcclusion());
+                    result.add(new BakedQuad(quad.position0(), quad.position1(), quad.position2(), quad.position3(), quad.packedUV0(), quad.packedUV1(), quad.packedUV2(), quad.packedUV3(), quad.direction(), material, quad.bakedNormals(), quad.bakedColors()));
+                }
+                return ItemQuads.split(result);
+            }
+
+            @Override
+            protected void submit(PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int lightCoords, int overlayCoords, int outlineColor) {
+                poseStack.pushPose();
+                this.applyTransform(poseStack.last());
+                if (this.specialRenderer != null) {
+                    this.specialRenderer.submit(this.argumentForSpecialRendering, poseStack, submitNodeCollector, lightCoords, overlayCoords, this.foilType != ItemStackRenderState.FoilType.NONE, outlineColor);
+                } else {
+                    int[] tints = this.tintLayers != null ? this.tintLayers.toArray(EMPTY_TINTS) : new int[1];
+                    for (int i = 0; i < tints.length; i++) {
+                        tints[0] = ARGB.color(128, 255, 255, 255);
+                    }
+                    submitNodeCollector.submitItem(poseStack, GhostItemStackRenderState.this.displayContext, lightCoords, overlayCoords, outlineColor, tints, this.quads, this.foilType);
+                }
+
+                poseStack.popPose();
+            }
         }
     }
 }

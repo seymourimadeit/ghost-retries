@@ -3,6 +3,7 @@ package tallestred.ghostretries.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.layers.EquipmentLayerRenderer;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -23,33 +24,24 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
+import static tallestred.ghostretries.client.render.GhostRenderer.ALPHA;
+
 // Naw this is straight bullshit
-public class GhostEquipmentLayerRenderer {
+public class GhostEquipmentLayerRenderer extends EquipmentLayerRenderer {
     private static final int NO_LAYER_COLOR = 0;
     private final EquipmentAssetManager equipmentAssets;
     private final Function<GhostEquipmentLayerRenderer.LayerTextureKey, Identifier> layerTextureLookup;
     private final Function<GhostEquipmentLayerRenderer.TrimTextureKey, PalettedTextureManager.Handle> trimTextureLookup;
 
     public GhostEquipmentLayerRenderer(EquipmentAssetManager equipmentAssets, PalettedTextureManager palettedTextures) {
+        super(equipmentAssets, palettedTextures);
         this.equipmentAssets = equipmentAssets;
         this.layerTextureLookup = Util.memoize(key -> key.layer.getTextureLocation(key.layerType));
         this.trimTextureLookup = Util.memoize(key -> key.getOrPrepareTexture(palettedTextures));
     }
 
-    public <S> int renderLayers(
-            EquipmentClientInfo.LayerType layerType,
-            ResourceKey<EquipmentAsset> equipmentAssetId,
-            Model<? super S> model,
-            S state,
-            ItemStack itemStack,
-            PoseStack poseStack,
-            SubmitNodeCollector submitNodeCollector,
-            int lightCoords,
-            int outlineColor
-    ) {
-        return this.renderLayers(layerType, equipmentAssetId, model, state, itemStack, poseStack, submitNodeCollector, lightCoords, null, outlineColor, 1);
-    }
 
+    @Override
     public <S> int renderLayers(
             EquipmentClientInfo.LayerType layerType,
             ResourceKey<EquipmentAsset> equipmentAssetId,
@@ -77,7 +69,6 @@ public class GhostEquipmentLayerRenderer {
         boolean hasFoil = itemStack.hasFoil();
         ArmorTrim trim = itemStack.get(DataComponents.TRIM);
         boolean hasTrim = trim != null && layerType != EquipmentClientInfo.LayerType.HUMANOID_BABY;
-        boolean renderShaderGlint = hasFoil && !hasTrim;
         int nextOrder = order;
 
         int idx = 0;
@@ -89,9 +80,9 @@ public class GhostEquipmentLayerRenderer {
                         ? playerTextureOverride
                         : this.layerTextureLookup.apply(new LayerTextureKey(layerType, layer));
                 layerTexture = net.neoforged.neoforge.client.ClientHooks.getArmorTexture(itemStack, layerType, layer, layerTexture);
-                RenderType renderType = RenderTypes.entityTranslucentCull(layerTexture);
+                RenderType renderType = RenderTypes.entityTranslucent(layerTexture);
                 submitNodeCollector.order(nextOrder++)
-                        .submitModel(model, state, poseStack, renderType, lightCoords, OverlayTexture.NO_OVERLAY, ARGB.multiply(color, ARGB.color(128, 255, 255, 255)), null, outlineColor);
+                        .submitModel(model, state, poseStack, renderType, lightCoords, OverlayTexture.NO_OVERLAY, ARGB.multiply(color, GhostRenderer.GHOST_OVERLAY_COLOR), null, outlineColor);
             }
             idx++;
         }
@@ -111,15 +102,6 @@ public class GhostEquipmentLayerRenderer {
         return nextOrder;
     }
 
-    public static int getColorForLayer(EquipmentClientInfo.Layer layer, int dyeColor) {
-        Optional<EquipmentClientInfo.Dyeable> dyeable = layer.dyeable();
-        if (dyeable.isPresent()) {
-            int colorWhenUndyed = dyeable.get().colorWhenUndyed().map(ARGB::opaque).orElse(0);
-            return dyeColor != 0 ? dyeColor : colorWhenUndyed;
-        } else {
-            return -1;
-        }
-    }
 
     private record LayerTextureKey(EquipmentClientInfo.LayerType layerType, EquipmentClientInfo.Layer layer) {
     }
