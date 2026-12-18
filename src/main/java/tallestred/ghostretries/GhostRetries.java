@@ -76,7 +76,7 @@ public class GhostRetries {
 
     @SubscribeEvent
     public static void playerDrops(LivingDropsEvent event) {
-        if (event.getEntity() instanceof Player player) {
+        if (event.getEntity() instanceof Player) {
             event.setCanceled(true);
         }
     }

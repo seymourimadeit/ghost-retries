@@ -85,7 +85,8 @@ public class Ghost extends PathfinderMob {
             ValueOutput.TypedOutputList<ItemStackWithSlot> items = output.list("Items", ItemStackWithSlot.CODEC);
             for (int i = 0; i < this.inventory.getContainerSize(); i++) {
                 ItemStack item = this.inventory.getItem(i);
-                items.add(new ItemStackWithSlot(i, item));
+                if (!item.isEmpty())
+                    items.add(new ItemStackWithSlot(i, item));
             }
         }
     }

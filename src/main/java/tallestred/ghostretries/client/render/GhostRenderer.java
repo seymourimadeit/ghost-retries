@@ -235,7 +235,6 @@ public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState,
         public void visitExtents(Consumer<Vector3fc> output) {
             Vector3f scratch = new Vector3f();
             PoseStack.Pose pose = new PoseStack.Pose();
-
             for (int i = 0; i < this.activeLayerCount; i++) {
                 GhostLayerRenderState layer = this.layers[i];
                 layer.applyTransform(pose);
@@ -245,7 +244,6 @@ public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState,
                 for (Vector3fc extent : layerExtents) {
                     output.accept(scratch.set(extent).mulPosition(poseTransform));
                 }
-
                 pose.setIdentity();
             }
         }
@@ -279,11 +277,11 @@ public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState,
                 poseStack.pushPose();
                 this.applyTransform(poseStack.last());
                 if (this.specialRenderer != null) {
-                    this.specialRenderer.submit(this.argumentForSpecialRendering, poseStack, submitNodeCollector, lightCoords, overlayCoords, this.foilType != ItemStackRenderState.FoilType.NONE, outlineColor);
+                    this.specialRenderer.submit(this.argumentForSpecialRendering, poseStack, submitNodeCollector, lightCoords, overlayCoords, this.foilType != ItemStackRenderState.FoilType.NONE, 0);
                 } else {
                     int[] tints = this.tintLayers != null ? this.tintLayers.toArray(EMPTY_TINTS) : new int[1];
                     for (int i = 0; i < tints.length; i++) {
-                        tints[0] = ARGB.color(128, 255, 255, 255);
+                        tints[0] = ARGB.color(ALPHA, 255, 255, 255);
                     }
                     submitNodeCollector.submitItem(poseStack, GhostItemStackRenderState.this.displayContext, lightCoords, overlayCoords, outlineColor, tints, this.quads, this.foilType);
                 }
