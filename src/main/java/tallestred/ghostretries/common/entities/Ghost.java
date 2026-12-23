@@ -8,6 +8,8 @@ import net.minecraft.util.Prediction;
 import net.minecraft.world.ItemStackWithSlot;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
@@ -19,26 +21,33 @@ import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
-import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.Vec3;
 
 public class Ghost extends PathfinderMob {
     protected static final EntityDataAccessor<ResolvableProfile> DATA_PROFILE = SynchedEntityData.defineId(
             Ghost.class, EntityDataSerializers.RESOLVABLE_PROFILE
     );
+    protected static final EntityDataAccessor<String> DEATH_CAUSE = SynchedEntityData.defineId(Ghost.class, EntityDataSerializers.STRING);
+
     private SimpleContainer inventory = new SimpleContainer(36);
 
     public Ghost(EntityType<? extends Ghost> type, Level level) {
         super(type, level);
         this.moveControl = new FlyingMoveControl<>(this, 20, true);
-        this.navigation = new FlyingPathNavigation(this, level);
+        this.navigation = new GhostPathNavigation(this, level);
+        for (PathType pathType : PathType.values()) {
+            this.setPathfindingMalus(pathType, 0); // Ignore all obstacles
+        }
+        this.setPersistenceRequired();
     }
 
     @Override
@@ -47,8 +56,7 @@ public class Ghost extends PathfinderMob {
         this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F));
         this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
         this.goalSelector.addGoal(3, new MeleeAttackGoal(this, 1.0D, true));
-        this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
-        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, false));
+        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, false, (target, level) -> this.hasProfile() ? target instanceof Player player && player.getProfile().equals(this.getProfile()) : true));
     }
 
     public SimpleContainer getInventory() {
@@ -63,12 +71,18 @@ public class Ghost extends PathfinderMob {
     protected void defineSynchedData(SynchedEntityData.Builder entityData) {
         super.defineSynchedData(entityData);
         entityData.define(DATA_PROFILE, ResolvableProfile.Static.EMPTY);
+        entityData.define(DEATH_CAUSE, DamageTypes.GENERIC.identifier().getPath());
+    }
+
+    public boolean hasProfile() {
+        return this.getProfile() != ResolvableProfile.Static.EMPTY;
     }
 
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
         input.read("profile", ResolvableProfile.CODEC).ifPresent(this::setProfile);
+        input.getString("death_cause").ifPresentOrElse(this::setDeathCause, () -> {});
         if (this.getInventory() != null) {
             for (ItemStackWithSlot item : input.listOrEmpty("Items", ItemStackWithSlot.CODEC)) {
                 if (item.isValidInContainer(this.inventory.getContainerSize())) {
@@ -81,6 +95,7 @@ public class Ghost extends PathfinderMob {
     @Override
     protected void addAdditionalSaveData(ValueOutput output) {
         super.addAdditionalSaveData(output);
+        output.putString("death_cause", this.getDeathCause());
         output.store("profile", ResolvableProfile.CODEC, this.getProfile());
         if (this.getInventory() != null) {
             ValueOutput.TypedOutputList<ItemStackWithSlot> items = output.list("Items", ItemStackWithSlot.CODEC);
@@ -118,6 +133,46 @@ public class Ghost extends PathfinderMob {
         }
     }
 
+    @Override
+    public void tick() {
+        this.noPhysics = this.getTarget() != null;
+        this.setNoGravity(this.getTarget() != null);
+        if (this.getTarget() == null) {
+            this.noPhysics = !this.level().noCollision(this, this.getBoundingBox().deflate(1.0E-7));
+            if (this.noPhysics)
+                this.moveTowardsClosestSpace(this.getX(), (this.getBoundingBox().minY + this.getBoundingBox().maxY) / 2.0, this.getZ());
+        }
+        this.setGlowingTag(!this.level().noCollision(this, this.getBoundingBox().deflate(1.0E-7)));
+        super.tick();
+    }
+
+    @Override
+    public boolean canBeSeenAsEnemy() {
+        return false;
+    }
+
+    @Override
+    public boolean isInvulnerableTo(ServerLevel level, DamageSource source) {
+        return this.hasProfile() ? !(source.getEntity() instanceof Player player && player.getProfile().equals(this.getProfile())) : super.isInvulnerableTo(level, source);
+    }
+
+    @Override
+    protected boolean isAffectedByBlocks() {
+        return !this.isRemoved();
+    }
+
+    public void setDeathCause(DamageType damageTypes) {
+        this.entityData.set(DEATH_CAUSE, damageTypes.msgId());
+    }
+
+    public void setDeathCause(String cause) {
+        this.entityData.set(DEATH_CAUSE, cause);
+    }
+
+    public String getDeathCause() {
+        return this.entityData.get(DEATH_CAUSE);
+    }
+
     public void setProfile(ResolvableProfile profile) {
         this.entityData.set(DATA_PROFILE, profile);
     }
@@ -128,5 +183,16 @@ public class Ghost extends PathfinderMob {
 
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 5).add(Attributes.MOVEMENT_SPEED, 0.25D).add(Attributes.ATTACK_DAMAGE, 1.0D).add(Attributes.FOLLOW_RANGE, 24).add(Attributes.FLYING_SPEED, 1.2D);
+    }
+
+    public class GhostPathNavigation extends FlyingPathNavigation {
+        public GhostPathNavigation(Mob mob, Level level) {
+            super(mob, level);
+        }
+
+        @Override
+        protected boolean canMoveDirectly(Vec3 startPos, Vec3 stopPos) {
+            return this.mob.getTarget() != null ? true : super.canMoveDirectly(startPos, stopPos);
+        }
     }
 }

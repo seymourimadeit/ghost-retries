@@ -4,6 +4,11 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -38,8 +43,7 @@ public class GhostRetries {
     );
     public static final DependentDeferredRegister.EntityRenderers ENTITY_RENDERERS = DependentDeferredRegister.createEntityRenderers(GhostRetries.MODID);
     public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, GhostRetries.MODID);
-    public static final DeferredHolder<EntityType<?>, EntityType<Ghost>> GHOST = ENTITIES.register("ghost", () ->
-            EntityType.Builder.of(Ghost::new, MobCategory.MISC)
+    public static final DeferredHolder<EntityType<?>, EntityType<Ghost>> GHOST = ENTITIES.register("ghost", () -> EntityType.Builder.of(Ghost::new, MobCategory.MONSTER)
                     .sized(0.6F, 1.90F)
                     .build(GHOST_KEY)
     );
@@ -55,10 +59,25 @@ public class GhostRetries {
     public static void playerDeath(LivingDeathEvent event) {
         if (event.getEntity() instanceof Player player) {
             Level level = player.level();
-            Ghost ghost = GHOST.get().create(level, EntitySpawnReason.JOCKEY);
-            ghost.setProfile(player.getProfile());
-            level.addFreshEntity(ghost);
-            ghost.copyPosition(player);
+            DamageSource source = event.getSource();
+            DamageType type = source.type();
+            Ghost ghost = GHOST.get().create(level, EntitySpawnReason.TRIGGERED);
+            if (player.getInventory().isEmpty())
+                return;
+            if (player instanceof ServerPlayer serverPlayer) {
+                if (level instanceof ServerLevel serverLevel) {
+                    if (source.is(DamageTypes.OUTSIDE_BORDER) || source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
+                        ServerPlayer.RespawnConfig respawnConfig = serverPlayer.getRespawnConfig();
+                        ServerLevel dimSpecific = serverLevel.getServer().getLevel(ServerPlayer.RespawnConfig.getDimensionOrDefault(respawnConfig));
+                        ghost = GHOST.get().create(dimSpecific, EntitySpawnReason.TRIGGERED);
+                        ghost.snapTo(respawnConfig.respawnData().pos(), 0, 0);
+                        dimSpecific.addFreshEntity(ghost);
+                    } else {
+                        ghost.copyPosition(player);
+                        level.addFreshEntity(ghost);
+                    }
+                }
+            }
             for (EquipmentSlot slot : EquipmentSlot.values()) {
                 ghost.setItemSlot(slot, player.getItemBySlot(slot));
                 player.setItemSlot(slot, ItemStack.EMPTY);
@@ -70,6 +89,8 @@ public class GhostRetries {
                     player.getInventory().setItem(i, ItemStack.EMPTY);
                 }
             }
+            ghost.setProfile(player.getProfile());
+            ghost.setDeathCause(type);
         }
     }
 
