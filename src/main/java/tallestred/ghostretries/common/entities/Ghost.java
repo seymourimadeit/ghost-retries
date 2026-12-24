@@ -4,6 +4,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.Prediction;
 import net.minecraft.world.ItemStackWithSlot;
 import net.minecraft.world.SimpleContainer;
@@ -31,6 +32,8 @@ import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
+import tallestred.ghostretries.GhostRetries;
 
 public class Ghost extends PathfinderMob {
     protected static final EntityDataAccessor<ResolvableProfile> DATA_PROFILE = SynchedEntityData.defineId(
@@ -39,6 +42,7 @@ public class Ghost extends PathfinderMob {
     protected static final EntityDataAccessor<String> DEATH_CAUSE = SynchedEntityData.defineId(Ghost.class, EntityDataSerializers.STRING);
 
     private SimpleContainer inventory = new SimpleContainer(36);
+    private int experienceFromPlayer;
 
     public Ghost(EntityType<? extends Ghost> type, Level level) {
         super(type, level);
@@ -78,6 +82,14 @@ public class Ghost extends PathfinderMob {
         return this.getProfile() != ResolvableProfile.Static.EMPTY;
     }
 
+    public int getExperienceFromPlayer() {
+        return experienceFromPlayer;
+    }
+
+    public void setExperienceFromPlayer(int experienceFromPlayer) {
+        this.experienceFromPlayer = experienceFromPlayer;
+    }
+
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
@@ -90,6 +102,7 @@ public class Ghost extends PathfinderMob {
                 }
             }
         }
+        this.setExperienceFromPlayer(input.getIntOr("experienceFromPlayer", 0));
     }
 
     @Override
@@ -97,6 +110,7 @@ public class Ghost extends PathfinderMob {
         super.addAdditionalSaveData(output);
         output.putString("death_cause", this.getDeathCause());
         output.store("profile", ResolvableProfile.CODEC, this.getProfile());
+        output.putInt("experienceFromPlayer", this.experienceFromPlayer);
         if (this.getInventory() != null) {
             ValueOutput.TypedOutputList<ItemStackWithSlot> items = output.list("Items", ItemStackWithSlot.CODEC);
             for (int i = 0; i < this.inventory.getContainerSize(); i++) {
@@ -108,9 +122,25 @@ public class Ghost extends PathfinderMob {
     }
 
     @Override
+    public int getAmbientSoundInterval() {
+        return super.getAmbientSoundInterval();
+    }
+
+    @Override
+    protected @Nullable SoundEvent getHurtSound(DamageSource source) {
+        return GhostRetries.GHOST_HURT.value();
+    }
+
+    @Override
+    protected @Nullable SoundEvent getDeathSound() {
+        return GhostRetries.GHOST_DEATH.value();
+    }
+
+    @Override
     protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean killedByPlayer) {
         if (killedByPlayer) {
             if (source.getEntity() instanceof Player player) {
+                player.giveExperiencePoints(this.getExperienceFromPlayer());
                 for (EquipmentSlot slot : EquipmentSlot.values()) {
                     if (player.getItemBySlot(slot).isEmpty()) {
                         player.setItemSlot(slot, this.getItemBySlot(slot));

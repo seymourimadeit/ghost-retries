@@ -1,11 +1,13 @@
 package tallestred.ghostretries;
 
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -48,11 +50,16 @@ public class GhostRetries {
                     .build(GHOST_KEY)
     );
     public static final DeferredHolder<EntityRendererProvider<?>, EntityRendererProvider<Ghost>> GHOST_RENDERER = ENTITY_RENDERERS.registerRenderer(GHOST, GhostRenderer::new);
+    public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, MODID);
+    public static final Holder<SoundEvent> GHOST_DEATH = SOUNDS.register("entity.ghost.death", () -> SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(MODID, "entity.ghost.death")));
+    public static final Holder<SoundEvent> GHOST_HURT = SOUNDS.register("entity.ghost.hurt", () -> SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(MODID, "entity.ghost.hurt")));
 
     public GhostRetries(IEventBus modEventBus, ModContainer modContainer) {
-        modContainer.registerConfig(ModConfig.Type.LOCAL, Config.SPEC);
+        modContainer.registerConfig(ModConfig.Type.LOCAL, Config.COMMON_SPEC);
+        modContainer.registerConfig(ModConfig.Type.CLIENT, Config.CLIENT_SPEC);
         ENTITIES.register(modEventBus);
         ENTITY_RENDERERS.register(modEventBus);
+        SOUNDS.register(modEventBus);
     }
 
     @SubscribeEvent
@@ -61,9 +68,10 @@ public class GhostRetries {
             Level level = player.level();
             DamageSource source = event.getSource();
             DamageType type = source.type();
-            Ghost ghost = GHOST.get().create(level, EntitySpawnReason.TRIGGERED);
-            if (player.getInventory().isEmpty())
+            if (player.getInventory().isEmpty() && player.totalExperience == 0)
                 return;
+            Ghost ghost = GHOST.get().create(level, EntitySpawnReason.TRIGGERED);
+            ghost.setExperienceFromPlayer(player.totalExperience);
             if (player instanceof ServerPlayer serverPlayer) {
                 if (level instanceof ServerLevel serverLevel) {
                     if (source.is(DamageTypes.OUTSIDE_BORDER) || source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
