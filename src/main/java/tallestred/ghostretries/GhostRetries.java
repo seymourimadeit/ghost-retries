@@ -18,6 +18,7 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModContainer;
@@ -28,6 +29,7 @@ import net.neoforged.neoforge.client.registries.DependentDeferredRegister;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import tallestred.ghostretries.client.render.GhostRenderer;
@@ -68,7 +70,7 @@ public class GhostRetries {
             Level level = player.level();
             DamageSource source = event.getSource();
             DamageType type = source.type();
-            if (player.getInventory().isEmpty() && player.totalExperience == 0)
+        if ((player.getInventory().isEmpty() && player.totalExperience == 0) || level instanceof ServerLevel serverLevel && !serverLevel.getGameRules().get(GameRules.KEEP_INVENTORY))
                 return;
             Ghost ghost = GHOST.get().create(level, EntitySpawnReason.TRIGGERED);
             ghost.setExperienceFromPlayer(player.totalExperience);
@@ -105,7 +107,14 @@ public class GhostRetries {
 
     @SubscribeEvent
     public static void playerDrops(LivingDropsEvent event) {
-        if (event.getEntity() instanceof Player) {
+        if (event.getEntity() instanceof Player player && player.level() instanceof ServerLevel serverLevel && !serverLevel.getGameRules().get(GameRules.KEEP_INVENTORY)) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void playerDrops(LivingExperienceDropEvent event) {
+        if (event.getEntity() instanceof Player player && player.level() instanceof ServerLevel serverLevel && !serverLevel.getGameRules().get(GameRules.KEEP_INVENTORY)) {
             event.setCanceled(true);
         }
     }
