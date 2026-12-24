@@ -1,0 +1,18 @@
+{
+	"entity.ghost.hurt": {
+		"sounds": [
+			{
+				"name": "ghost_retries:ghost_hurt"
+			}
+		],
+		"subtitle": "subtitles.entity.ghost.hurt"
+	},
+	"entity.ghost.death": {
+		"sounds": [
+			{
+				"name": "ghost_retries:ghost_death"
+			}
+		],
+		"subtitle": "subtitles.entity.ghost.death"
+	}
+}
