@@ -70,7 +70,7 @@ public class GhostRetries {
             Level level = player.level();
             DamageSource source = event.getSource();
             DamageType type = source.type();
-        if ((player.getInventory().isEmpty() && player.totalExperience == 0) || level instanceof ServerLevel serverLevel && !serverLevel.getGameRules().get(GameRules.KEEP_INVENTORY))
+            if ((player.getInventory().isEmpty() && player.totalExperience == 0) || level instanceof ServerLevel serverLevel && serverLevel.getGameRules().get(GameRules.KEEP_INVENTORY))
                 return;
             Ghost ghost = GHOST.get().create(level, EntitySpawnReason.TRIGGERED);
             ghost.setExperienceFromPlayer(player.totalExperience);
