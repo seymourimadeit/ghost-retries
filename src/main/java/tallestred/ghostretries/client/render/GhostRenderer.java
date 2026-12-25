@@ -42,6 +42,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 import tallestred.ghostretries.common.entities.Ghost;
+import tallestred.ghostretries.config.Config;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -89,6 +90,17 @@ public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState,
 
     @Override
     protected int getModelTint(GhostRenderState state) {
+        for (String value : Config.CLIENT.deathCauseColors.get()) {
+            if (!value.isEmpty()) {
+                String[] split = value.split(":");
+                String deathCause = split[0];
+                int color = Integer.valueOf(split[1]);
+                if (state.deathCause.equals(deathCause))
+                    return ARGB.multiply(GHOST_OVERLAY_COLOR, ARGB.color(255, color));
+            } else {
+                return GHOST_OVERLAY_COLOR;
+            }
+        }
         return GHOST_OVERLAY_COLOR;
     }
 
@@ -122,6 +134,7 @@ public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState,
         state.profile = entity.getProfile();
         state.leftArmPose = this.getArmPose(entity, HumanoidArm.LEFT);
         state.rightArmPose = this.getArmPose(entity, HumanoidArm.RIGHT);
+        state.deathCause = entity.getDeathCause();
     }
 
     @Override
