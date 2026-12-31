@@ -119,12 +119,16 @@ public class GhostRetries {
         ItemStack stack = event.getItemStack();
         if (stack.getItem() == Items.RECOVERY_COMPASS) {
             GlobalPos death = player.getLastDeathLocation().orElse(null);
-            if (death == null) return;
+            if (death == null || !Config.COMMON.enableRecoveryCompassChange.get()) return;
             if (player.level().dimension() == death.dimension()) {
                 if (!player.blockPosition().equals(death.pos())) {
-                    player.swing(event.getHand(), SwingAnimation.DEFAULT, true);
-                    player.playSound(SoundEvents.SCULK_CLICKING, 1, 1);
-                    player.teleportTo(death.pos().getX(), death.pos().getY(), death.pos().getZ());
+                    if (death.pos().closerThan(player.blockPosition(), Config.COMMON.rangeLimit.get())) {
+                        player.swing(event.getHand(), SwingAnimation.DEFAULT, true);
+                        player.playSound(SoundEvents.SCULK_CLICKING, 1, 1);
+                        player.snapTo(death.pos().getX(), death.pos().getY(), death.pos().getZ());
+                    } else {
+                        player.sendOverlayMessage(Component.translatable("item.recovery_compass.range", Math.round(Math.sqrt(death.pos().distSqr(player.blockPosition())) - Config.COMMON.rangeLimit.get())));
+                    }
                 }
             } else {
                 player.sendOverlayMessage(notInThisDimension(death));
@@ -134,12 +138,16 @@ public class GhostRetries {
 
     @SubscribeEvent
     public static void itemDescription(ItemTooltipEvent event) {
-        Player player = event.getEntity();
-        GlobalPos death = player.getLastDeathLocation().orElse(null);
-        if (death == null) return;
-        if (event.getItemStack().getItem() == Items.RECOVERY_COMPASS) {
-            event.getToolTip().add(Component.translatable(CommonHooks.getDimensionDescriptionKey(death.dimension())));
-            event.getToolTip().add(Component.literal(death.pos().getX() + " " + death.pos().getY() + " " + death.pos().getZ()));
+        if (event.getEntity() != null) {
+            Player player = event.getEntity();
+            player.getLastDeathLocation().ifPresentOrElse(death -> {
+                if (!Config.COMMON.enableRecoveryCompassChange.get()) return;
+                if (event.getItemStack().getItem() == Items.RECOVERY_COMPASS) {
+                    event.getToolTip().add(Component.translatable(CommonHooks.getDimensionDescriptionKey(death.dimension())));
+                    event.getToolTip().add(Component.literal(death.pos().getX() + " " + death.pos().getY() + " " + death.pos().getZ()));
+                }
+            }, () -> {
+            });
         }
     }
 

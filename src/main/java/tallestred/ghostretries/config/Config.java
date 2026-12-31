@@ -22,8 +22,11 @@ public class Config {
     }
 
     public static class CommonConfig {
+        public final ModConfigSpec.BooleanValue enableRecoveryCompassChange;
+        public final ModConfigSpec.IntValue rangeLimit;
         public CommonConfig(ModConfigSpec.Builder builder) {
-
+            this.enableRecoveryCompassChange = builder.define("Enable recovery compass change", true);
+            this.rangeLimit = builder.defineInRange("Range limit", 1000, 0, Integer.MAX_VALUE);
         }
     }
 
