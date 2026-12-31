@@ -3,6 +3,7 @@ package tallestred.ghostretries;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -19,9 +20,11 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.neoforged.bus.api.IEventBus;
@@ -37,6 +40,7 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -65,6 +69,7 @@ public class GhostRetries {
     public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, MODID);
     public static final Holder<SoundEvent> GHOST_DEATH = SOUNDS.register("entity.ghost.death", () -> SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(MODID, "entity.ghost.death")));
     public static final Holder<SoundEvent> GHOST_HURT = SOUNDS.register("entity.ghost.hurt", () -> SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(MODID, "entity.ghost.hurt")));
+    public static final ResourceKey<Enchantment> PERSISTENCE = createResourceKey("persistence");
 
     public GhostRetries(IEventBus modEventBus, ModContainer modContainer) {
         modContainer.registerConfig(ModConfig.Type.LOCAL, Config.COMMON_SPEC);
@@ -99,14 +104,16 @@ public class GhostRetries {
                 }
             }
             for (EquipmentSlot slot : EquipmentSlot.values()) {
-                ghost.setItemSlot(slot, player.getItemBySlot(slot));
-                player.setItemSlot(slot, ItemStack.EMPTY);
+                if (player.getItemBySlot(slot).getEnchantmentLevel(getEnchant(PERSISTENCE, player.registryAccess())) <= 0) {
+                    ghost.setItemSlot(slot, player.getItemBySlot(slot));
+                }
             }
             for (int i = 0; i < ghost.getInventory().getContainerSize(); i++) {
                 ItemStack itemStack = player.getInventory().getItem(i);
-                if (!itemStack.isEmpty()) {
-                    ghost.getInventory().setItem(i, itemStack);
-                    player.getInventory().setItem(i, ItemStack.EMPTY);
+                if (itemStack.getEnchantmentLevel(getEnchant(PERSISTENCE, player.registryAccess())) <= 0) {
+                    if (!itemStack.isEmpty()) {
+                        ghost.getInventory().setItem(i, itemStack);
+                    }
                 }
             }
             ghost.setProfile(player.getProfile());
@@ -157,6 +164,19 @@ public class GhostRetries {
     }
 
     @SubscribeEvent
+    public static void clonePlayer(PlayerEvent.Clone event) {
+        if (event.isWasDeath()) {
+            Player o = event.getOriginal();
+            Player n = event.getEntity();
+            for (int i = 0; i < o.getInventory().getContainerSize(); i++) {
+                ItemStack itemStack = o.getInventory().getItem(i);
+                if (itemStack.getEnchantmentLevel(getEnchant(PERSISTENCE, o.registryAccess())) > 0)
+                    n.getInventory().setItem(i, itemStack);
+            }
+        }
+    }
+
+    @SubscribeEvent
     public static void playerDrops(LivingDropsEvent event) {
         if (event.getEntity() instanceof Player player && player.level() instanceof ServerLevel serverLevel && !serverLevel.getGameRules().get(GameRules.KEEP_INVENTORY)) {
             event.setCanceled(true);
@@ -177,5 +197,13 @@ public class GhostRetries {
 
     public static Component notInThisDimension(GlobalPos death) {
         return Component.translatable("item.recovery_compass.same_dimension").append(Component.translatable(CommonHooks.getDimensionDescriptionKey(death.dimension())));
+    }
+
+    public static ResourceKey<Enchantment> createResourceKey(String path) {
+        return ResourceKey.create(Registries.ENCHANTMENT, Identifier.fromNamespaceAndPath(MODID, path));
+    }
+
+    public static Holder<Enchantment> getEnchant(ResourceKey<Enchantment> enchantment, RegistryAccess access) {
+        return access.lookup(Registries.ENCHANTMENT).get().getOrThrow(enchantment);
     }
 }

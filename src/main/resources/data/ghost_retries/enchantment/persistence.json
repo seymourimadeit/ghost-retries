@@ -1,0 +1,20 @@
+{
+    "description": {
+        "translate": "enchantment.ghost_retries.persistence"
+    },
+    "supported_items": "#minecraft:enchantable/durability",
+    "weight": 15,
+    "max_level": 1,
+    "max_cost": {
+        "base": 45,
+        "per_level_above_first": 9
+    },
+    "min_cost": {
+        "base": 2,
+        "per_level_above_first": 8
+    },
+    "anvil_cost": 2,
+    "slots": [
+        "mainhand"
+    ]
+}

@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_21",
   "refmap": "ghost_retries.refmap.json",
   "mixins": [
+    "PlayerInventoryMixin"
   ],
   "client":[
   ],

@@ -3,5 +3,6 @@
   "subtitles.entity.ghost.death": "Ghost dies",
   "subtitles.entity.ghost.hurt": "Ghost hurts",
   "item.recovery_compass.range": "Out of range! Must be %s blocks closer to teleport.",
-  "item.recovery_compass.same_dimension": "Your death point is in the "
+  "item.recovery_compass.same_dimension": "Your death point is in the ",
+  "enchantment.ghost_retries.persistence": "Persistence"
 }
