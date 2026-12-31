@@ -44,6 +44,8 @@ import tallestred.ghostretries.client.render.GhostRenderer;
 import tallestred.ghostretries.common.entities.Ghost;
 import tallestred.ghostretries.config.Config;
 
+import java.util.Set;
+
 // The value here should match an entry in the META-INF/neoforge.mods.toml file
 @Mod(GhostRetries.MODID)
 @EventBusSubscriber(modid = GhostRetries.MODID)
@@ -120,12 +122,15 @@ public class GhostRetries {
         if (stack.getItem() == Items.RECOVERY_COMPASS) {
             GlobalPos death = player.getLastDeathLocation().orElse(null);
             if (death == null || !Config.COMMON.enableRecoveryCompassChange.get()) return;
-            if (player.level().dimension() == death.dimension()) {
+            boolean shouldCheckDimension = Config.COMMON.recoveryCompassDoDimensionCheck.get() ? player.level().dimension() == death.dimension() : true;
+            if (shouldCheckDimension) {
                 if (!player.blockPosition().equals(death.pos())) {
-                    if (death.pos().closerThan(player.blockPosition(), Config.COMMON.rangeLimit.get())) {
+                    boolean abideByRange = Config.COMMON.rangeLimit.get() >= 0 ? death.pos().closerThan(player.blockPosition(), Config.COMMON.rangeLimit.get()) : true;
+                    if (abideByRange) {
                         player.swing(event.getHand(), SwingAnimation.DEFAULT, true);
                         player.playSound(SoundEvents.SCULK_CLICKING, 1, 1);
-                        player.snapTo(death.pos().getX(), death.pos().getY(), death.pos().getZ());
+                        if (player.level().getServer() != null)
+                            player.teleportTo(player.level().getServer().getLevel(death.dimension()), death.pos().getX(), death.pos().getY(), death.pos().getZ(), Set.of(), player.getYRot(), player.getXRot(), true);
                     } else {
                         player.sendOverlayMessage(Component.translatable("item.recovery_compass.range", Math.round(Math.sqrt(death.pos().distSqr(player.blockPosition())) - Config.COMMON.rangeLimit.get())));
                     }
