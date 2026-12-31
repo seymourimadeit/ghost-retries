@@ -11,7 +11,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -32,10 +31,12 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.registries.DependentDeferredRegister;
+import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -113,19 +114,32 @@ public class GhostRetries {
 
 
     @SubscribeEvent
-    public static void experience(PlayerInteractEvent.RightClickItem event) {
+    public static void recoveryCompass(PlayerInteractEvent.RightClickItem event) {
         Player player = event.getEntity();
         ItemStack stack = event.getItemStack();
         if (stack.getItem() == Items.RECOVERY_COMPASS) {
             GlobalPos death = player.getLastDeathLocation().orElse(null);
             if (death == null) return;
             if (player.level().dimension() == death.dimension()) {
-                player.swing(event.getHand(), SwingAnimation.DEFAULT, true);
-                player.playSound(SoundEvents.SCULK_CLICKING, 1, 1);
-                player.teleportTo(death.pos().getX(), death.pos().getY(), death.pos().getZ());
+                if (!player.blockPosition().equals(death.pos())) {
+                    player.swing(event.getHand(), SwingAnimation.DEFAULT, true);
+                    player.playSound(SoundEvents.SCULK_CLICKING, 1, 1);
+                    player.teleportTo(death.pos().getX(), death.pos().getY(), death.pos().getZ());
+                }
             } else {
-                player.sendOverlayMessage(Component.literal("Not in the same dimension!"));
+                player.sendOverlayMessage(notInThisDimension(death));
             }
+        }
+    }
+
+    @SubscribeEvent
+    public static void itemDescription(ItemTooltipEvent event) {
+        Player player = event.getEntity();
+        GlobalPos death = player.getLastDeathLocation().orElse(null);
+        if (death == null) return;
+        if (event.getItemStack().getItem() == Items.RECOVERY_COMPASS) {
+            event.getToolTip().add(Component.translatable(CommonHooks.getDimensionDescriptionKey(death.dimension())));
+            event.getToolTip().add(Component.literal(death.pos().getX() + " " + death.pos().getY() + " " + death.pos().getZ()));
         }
     }
 
@@ -146,5 +160,9 @@ public class GhostRetries {
     @SubscribeEvent
     public static void addAttributes(final EntityAttributeCreationEvent event) {
         event.put(GhostRetries.GHOST.get(), Ghost.createAttributes().build());
+    }
+
+    public static Component notInThisDimension(GlobalPos death) {
+        return Component.translatable("item.recovery_compass.same_dimension").append(Component.translatable(CommonHooks.getDimensionDescriptionKey(death.dimension())));
     }
 }
