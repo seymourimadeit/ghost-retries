@@ -1,13 +1,17 @@
 package tallestred.ghostretries;
 
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -17,6 +21,8 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.neoforged.bus.api.IEventBus;
@@ -30,6 +36,7 @@ import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import tallestred.ghostretries.client.render.GhostRenderer;
@@ -106,6 +113,23 @@ public class GhostRetries {
 
 
     @SubscribeEvent
+    public static void experience(PlayerInteractEvent.RightClickItem event) {
+        Player player = event.getEntity();
+        ItemStack stack = event.getItemStack();
+        if (stack.getItem() == Items.RECOVERY_COMPASS) {
+            GlobalPos death = player.getLastDeathLocation().orElse(null);
+            if (death == null) return;
+            if (player.level().dimension() == death.dimension()) {
+                player.swing(event.getHand(), SwingAnimation.DEFAULT, true);
+                player.playSound(SoundEvents.SCULK_CLICKING, 1, 1);
+                player.teleportTo(death.pos().getX(), death.pos().getY(), death.pos().getZ());
+            } else {
+                player.sendOverlayMessage(Component.literal("Not in the same dimension!"));
+            }
+        }
+    }
+
+    @SubscribeEvent
     public static void playerDrops(LivingDropsEvent event) {
         if (event.getEntity() instanceof Player player && player.level() instanceof ServerLevel serverLevel && !serverLevel.getGameRules().get(GameRules.KEEP_INVENTORY)) {
             event.setCanceled(true);
@@ -113,7 +137,7 @@ public class GhostRetries {
     }
 
     @SubscribeEvent
-    public static void playerDrops(LivingExperienceDropEvent event) {
+    public static void experience(LivingExperienceDropEvent event) {
         if (event.getEntity() instanceof Player player && player.level() instanceof ServerLevel serverLevel && !serverLevel.getGameRules().get(GameRules.KEEP_INVENTORY)) {
             event.setCanceled(true);
         }

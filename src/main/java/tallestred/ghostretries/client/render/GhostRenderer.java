@@ -29,13 +29,12 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
-import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.SwingAnimationType;
+import net.minecraft.world.item.*;
 import net.minecraft.world.item.equipment.Equippable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -68,8 +67,60 @@ public class GhostRenderer extends LivingEntityRenderer<Ghost, GhostRenderState,
     }
 
     protected HumanoidModel.ArmPose getArmPose(Ghost mob, HumanoidArm arm) {
-        ItemStack itemHeldByArm = mob.getItemHeldByArm(arm);
-        return usesSpearPose(itemHeldByArm, arm, mob) ? HumanoidModel.ArmPose.SPEAR : HumanoidModel.ArmPose.EMPTY;
+        ItemStack itemstack = mob.getItemInHand(InteractionHand.MAIN_HAND);
+        ItemStack itemstack1 = mob.getItemInHand(InteractionHand.OFF_HAND);
+        HumanoidModel.ArmPose humanoidmodel$armpose = identifyArmPoses(mob, itemstack, InteractionHand.MAIN_HAND);
+        HumanoidModel.ArmPose humanoidmodel$armpose1 = identifyArmPoses(mob, itemstack1, InteractionHand.OFF_HAND);
+        if (humanoidmodel$armpose.isTwoHanded()) {
+            humanoidmodel$armpose1 = itemstack1.isEmpty() ? HumanoidModel.ArmPose.EMPTY : HumanoidModel.ArmPose.ITEM;
+        }
+
+        return mob.getMainArm() == arm ? humanoidmodel$armpose : humanoidmodel$armpose1;
+    }
+
+    private static HumanoidModel.ArmPose identifyArmPoses(Ghost ghost, ItemStack handItem, InteractionHand hand) {
+        var extensions = net.neoforged.neoforge.client.extensions.common.IClientItemExtensions.of(handItem);
+        var armPose = extensions.getArmPose(ghost, hand, handItem);
+        if (armPose != null) {
+            return armPose;
+        }
+        if (handItem.isEmpty()) {
+            return HumanoidModel.ArmPose.EMPTY;
+        } else {
+            if (ghost.getUsedItemHand() == hand && ghost.getUseItemRemainingTicks() > 0) {
+                ItemUseAnimation itemuseanimation = handItem.getUseAnimation();
+                switch (itemuseanimation) {
+                    case BLOCK -> {
+                        return HumanoidModel.ArmPose.BLOCK;
+                    }
+                    case BOW -> {
+                        return HumanoidModel.ArmPose.BOW_AND_ARROW;
+                    }
+                    case TRIDENT -> {
+                        return HumanoidModel.ArmPose.THROW_TRIDENT;
+                    }
+                    case CROSSBOW -> {
+                        return HumanoidModel.ArmPose.CROSSBOW_CHARGE;
+                    }
+                    case SPYGLASS -> {
+                        return HumanoidModel.ArmPose.SPYGLASS;
+                    }
+                    case TOOT_HORN -> {
+                        return HumanoidModel.ArmPose.TOOT_HORN;
+                    }
+                    case BRUSH -> {
+                        return HumanoidModel.ArmPose.BRUSH;
+                    }
+                    case SPEAR -> {
+                        return HumanoidModel.ArmPose.SPEAR;
+                    }
+                }
+            }
+            if (CrossbowItem.isCharged(handItem)) {
+                return HumanoidModel.ArmPose.CROSSBOW_HOLD;
+            }
+        }
+        return HumanoidMobRenderer.usesSpearPose(handItem, hand.asArm(ghost.getMainArm()), ghost) ? HumanoidModel.ArmPose.SPEAR : HumanoidModel.ArmPose.ITEM;
     }
 
     public static boolean usesSpearPose(ItemStack item, HumanoidArm arm, LivingEntity entity) {

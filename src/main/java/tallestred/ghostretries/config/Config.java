@@ -30,7 +30,7 @@ public class Config {
     public static class ClientConfig {
         public final ModConfigSpec.ConfigValue<List<? extends String>> deathCauseColors;
         public ClientConfig(ModConfigSpec.Builder builder) {
-            this.deathCauseColors = builder.comment("Ghosts that spawn from specific death causes will have these colors. Format is deathcause:decimalColor. Use https://www.checkyourmath.com/convert/color/rgb_decimal.php to convert rgb values to decimal values.").defineListAllowEmpty("Death cause correlation with colors", ImmutableList.of("lava:16744192", "drown:255"), () -> "", obj -> true);
+            this.deathCauseColors = builder.comment("Ghosts that spawn from specific death causes will have these colors. Format is deathcause:decimalColor. Use https://www.checkyourmath.com/convert/color/rgb_decimal.php to convert rgb values to decimal values.").comment("Example values: \"lava:16744192\", \"drown:255\"").defineListAllowEmpty("Death cause correlation with colors", ImmutableList.of(""), () -> "", obj -> true);
         }
     }
 }
